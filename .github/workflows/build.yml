@@ -26,6 +26,10 @@ jobs:
           curl -fL --retry 3 -o /tmp/swift5.pkg "https://download.swift.org/swift-5.10.1-release/xcode/swift-5.10.1-RELEASE/swift-5.10.1-RELEASE-osx.pkg"
           sudo installer -pkg /tmp/swift5.pkg -target /
           SWDIR=/Library/Developer/Toolchains/swift-5.10.1-RELEASE.xctoolchain/usr/bin
+          XRES=$(xcrun clang -print-resource-dir)
+          sudo rm -rf /Library/Developer/Toolchains/swift-5.10.1-RELEASE.xctoolchain/usr/lib/swift/clang/include
+          sudo ln -s "$XRES/include" /Library/Developer/Toolchains/swift-5.10.1-RELEASE.xctoolchain/usr/lib/swift/clang/include
+          ls -la /Library/Developer/Toolchains/swift-5.10.1-RELEASE.xctoolchain/usr/lib/swift/clang/include/__stddef_max_align_t.h
           "$SWDIR/swiftc" --version
           echo "SWDIR=$SWDIR" >> "$GITHUB_ENV"
       - name: Compile rootless arm64 deb with Swift 5.10
