@@ -1,8 +1,5 @@
-TARGET := iphone:clang:latest:15.0
+TARGET := iphone:clang:16.5:15.0
 TARGET_OS_DEPLOYMENT_VERSION := 15.0
-ADDITIONAL_CFLAGS := -miphoneos-version-min=15.0
-ADDITIONAL_SWIFTFLAGS := -target arm64-apple-ios15.0
-ADDITIONAL_LDFLAGS := -miphoneos-version-min=15.0 -Wl,-platform_version,ios,15.0,26.5
 ARCHS = arm64
 
 include $(THEOS)/makefiles/common.mk
@@ -13,10 +10,11 @@ LiquidSiri_FILES = Tweak.x SwiftUIWave/Models/SiriWave.swift SwiftUIWave/Views/S
 LiquidSiri_SWIFTFLAGS = -swift-version 5
 LiquidSiri_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unused-variable -Wno-unused-function
 LiquidSiri_FRAMEWORKS = UIKit Foundation SwiftUI AVFoundation Accelerate AudioToolbox MetalKit CoreMotion QuartzCore
+LiquidSiri_LDFLAGS = -miphoneos-version-min=15.0
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 SUBPROJECTS += liquidsiriprefs
 include $(THEOS_MAKE_PATH)/aggregate.mk
 
 after-stage::
-	@echo "跳过离线 Metal 编译：本项目的玻璃与声波着色器均在运行时由字符串源码编译"
+	@echo "着色器运行时源码编译，跳过离线 metal"

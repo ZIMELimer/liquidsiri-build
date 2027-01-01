@@ -1,4 +1,4 @@
-name: Build LiquidSiri (arm64 rootless)
+name: Build LiquidSiri with Swift 5.10
 on:
   push:
     branches: [ main ]
@@ -8,31 +8,43 @@ permissions:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - name: 安装 Theos 与 ldid（使用机器自带最新 SDK + 同版本编译器）
+      - name: 安装 Swift 5.10 工具链、Theos 与 iOS 16.5 SDK
         run: |
+          set -e
           brew install ldid
-          swiftc --version
-          xcodebuild -version
-          ls /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/ || true
           git clone --depth 1 https://github.com/theos/theos.git "$HOME/theos"
           cd "$HOME/theos" && git submodule update --init --recursive
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
-      - name: 编译 rootless arm64 包
+          mkdir -p "$THEOS/sdks"
+          curl -fL --retry 3 -o /tmp/sdk.tar.xz "https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz"
+          tar -xJf /tmp/sdk.tar.xz -C "$THEOS/sdks"
+          curl -fL --retry 3 -o /tmp/swift5.pkg "https://download.swift.org/swift-5.10.1-release/xcode/swift-5.10.1-RELEASE/swift-5.10.1-RELEASE-osx.pkg"
+          sudo installer -pkg /tmp/swift5.pkg -target /
+          SWDIR=$(ls -d /Library/Developer/Toolchains/swift-5.10.1-RELEASE.xctoolchain/usr/bin)
+          "$SWDIR/swiftc" --version
+          ls /Library/Developer/Toolchains/swift-5.10.1-RELEASE.xctoolchain/usr/lib/swift/iphoneos | head -20
+          echo "SWDIR=$SWDIR" >> "$GITHUB_ENV"
+      - name: 用 Swift 5.10 编译 rootless arm64 包
         run: |
           set -o pipefail
           make clean || true
-          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee build.log
-      - name: 收集产物
-        if: always()
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless SWIFTBINPATH="$SWDIR" TARGET_SWIFTC="$SWDIR/swiftc" 2>&1 | tee build.log
+      - name: 检查链接库与最低系统版本
         run: |
           mkdir -p out
-          ls -la packages/ || true
-          cp -v packages/*.deb out/ 2>/dev/null || true
-          cp -v build.log out/ 2>/dev/null || true
+          DYLIB=$(find .theos -name "LiquidSiri.dylib" | head -1)
+          echo "=== otool -L $DYLIB ===" > info.txt
+          otool -L "$DYLIB" >> info.txt 2>&1 || true
+          echo "=== LC_VERSION_MIN / LC_BUILD_VERSION ===" >> info.txt
+          otool -l "$DYLIB" | grep -A 8 -E "LC_VERSION_MIN_IPHONEOS|LC_BUILD_VERSION" >> info.txt || true
+          otool -l "$DYLIB" | grep -A 2 "LC_RPATH" >> info.txt || true
+          ls -la packages/ >> info.txt
+          cp -v packages/*.deb out/ || true
+          cp -v build.log info.txt out/ || true
       - uses: actions/upload-artifact@v4
         with:
-          name: LiquidSiri-rootless-arm64-v2
+          name: LiquidSiri-Swift5-rootless-arm64
           path: out/
