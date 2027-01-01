@@ -1,0 +1,42 @@
+name: Build LiquidSiri (arm64 rootless)
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 安装 Theos 与 ldid
+        run: |
+          brew install ldid
+          git clone --depth 1 https://github.com/theos/theos.git "$HOME/theos"
+          cd "$HOME/theos" && git submodule update --init --recursive
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+      - name: 下载 iOS 16.5 SDK
+        run: |
+          mkdir -p "$THEOS/sdks"
+          curl -fL --retry 3 -o /tmp/sdk.tar.xz "https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz"
+          tar -xJf /tmp/sdk.tar.xz -C "$THEOS/sdks"
+          ls -d "$THEOS/sdks/iPhoneOS16.5.sdk"
+      - name: 编译 rootless arm64 包
+        run: |
+          make clean || true
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee build.log
+      - name: 收集产物
+        if: always()
+        run: |
+          mkdir -p out
+          ls -la packages/ || true
+          cp -v packages/*.deb out/ 2>/dev/null || true
+          cp -v build.log out/ 2>/dev/null || true
+          cd out && ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiquidSiri-rootless-arm64
+          path: out/
