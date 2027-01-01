@@ -1,31 +1,43 @@
 name: Build LiquidSiri (arm64 rootless)
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
   workflow_dispatch:
 permissions:
   contents: read
-  actions: write
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-14
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: 安装 Theos 与 ldid
+      - name: 选择 Xcode 15.x 工具链与同款 SDK
         run: |
           brew install ldid
+          for X in /Applications/Xcode_15.4.app /Applications/Xcode_15.3.app /Applications/Xcode_15.2.app; do
+            if [ -d "$X/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs" ]; then
+              DEV="$X/Contents/Developer"
+              break
+            fi
+          done
+          echo "Using DEV=$DEV"
+          sudo xcode-select -s "$DEV"
+          swiftc --version
           git clone --depth 1 https://github.com/theos/theos.git "$HOME/theos"
           cd "$HOME/theos" && git submodule update --init --recursive
+          SDKPATH=$(ls -d "$DEV"/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS*.sdk | sort -V | tail -1)
+          SDKNAME=$(basename "$SDKPATH")
+          SDKVER=$(echo "$SDKNAME" | sed 's/iPhoneOS//; s/\.sdk//')
+          cp -R "$SDKPATH" "$HOME/theos/sdks/$SDKNAME"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
-      - name: 下载 iOS 16.5 SDK
-        run: |
-          mkdir -p "$THEOS/sdks"
-          curl -fL --retry 3 -o /tmp/sdk.tar.xz "https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz"
-          tar -xJf /tmp/sdk.tar.xz -C "$THEOS/sdks"
-          ls -d "$THEOS/sdks/iPhoneOS16.5.sdk"
+          echo "SDKVER=$SDKVER" >> "$GITHUB_ENV"
+          ls "$HOME/theos/sdks"
       - name: 编译 rootless arm64 包
         run: |
+          set -o pipefail
+          sed -i '' "s/^TARGET := .*/TARGET := iphone:clang:${SDKVER}:15.0/; s/^ARCHS = .*/ARCHS = arm64/" Makefile
+          sed -i '' "s/^TARGET := .*/TARGET := iphone:clang:${SDKVER}:15.0/; s/^ARCHS = .*/ARCHS = arm64/" liquidsiriprefs/Makefile
+          grep -E "^TARGET|^ARCHS" Makefile liquidsiriprefs/Makefile
           make clean || true
           make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee build.log
       - name: 收集产物
@@ -35,8 +47,3 @@ jobs:
           ls -la packages/ || true
           cp -v packages/*.deb out/ 2>/dev/null || true
           cp -v build.log out/ 2>/dev/null || true
-          cd out && ls -la
-      - uses: actions/upload-artifact@v4
-        with:
-          name: LiquidSiri-rootless-arm64
-          path: out/
