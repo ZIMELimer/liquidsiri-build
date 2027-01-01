@@ -1,4 +1,8 @@
-TARGET := iphone:clang:16.5:14.0
+TARGET := iphone:clang:latest:15.0
+TARGET_OS_DEPLOYMENT_VERSION := 15.0
+ADDITIONAL_CFLAGS := -miphoneos-version-min=15.0
+ADDITIONAL_SWIFTFLAGS := -target arm64-apple-ios15.0
+ADDITIONAL_LDFLAGS := -miphoneos-version-min=15.0 -Wl,-platform_version,ios,15.0,26.5
 ARCHS = arm64
 
 include $(THEOS)/makefiles/common.mk

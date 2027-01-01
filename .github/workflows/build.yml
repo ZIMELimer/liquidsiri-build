@@ -23,8 +23,6 @@ jobs:
       - name: 编译 rootless arm64 包
         run: |
           set -o pipefail
-          sed -i '' "s/^TARGET := .*/TARGET := iphone:clang:latest:15.0/; s/^ARCHS = .*/ARCHS = arm64/" Makefile
-          sed -i '' "s/^TARGET := .*/TARGET := iphone:clang:latest:15.0/; s/^ARCHS = .*/ARCHS = arm64/" liquidsiriprefs/Makefile
           make clean || true
           make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee build.log
       - name: 收集产物
