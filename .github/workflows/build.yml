@@ -34,3 +34,7 @@ jobs:
           ls -la packages/ || true
           cp -v packages/*.deb out/ 2>/dev/null || true
           cp -v build.log out/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiquidSiri-rootless-arm64-v2
+          path: out/
