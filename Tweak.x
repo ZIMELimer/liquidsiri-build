@@ -782,28 +782,9 @@ static void sendPowerToSpringBoard(float level) {
 
 
 
-%hook AFUISiriSession
-- (void)setState:(long long)state {
-    %orig;
-    if (state == 3) globalSiriState = 3;
-    else if (state == 1) globalSiriState = 1;
-}
-%end
+// 已移除 iOS 15.8.8 不存在的钩子类: AFUISiriSession
 
-%hook VSSpeechSynthesizer
-- (id)startSpeakingRequest:(id)arg1 {
-    globalSiriState = 3;
-    return %orig;
-}
-- (id)stopSpeakingRequest:(id)arg1 {
-    globalSiriState = 1;
-    return %orig;
-}
-- (id)stopSpeakingAtNextBoundary:(long long)arg1 {
-    globalSiriState = 1;
-    return %orig;
-}
-%end
+// 已移除 iOS 15.8.8 不存在的钩子类: VSSpeechSynthesizer
 
 %hook SUICFlamesView
 
@@ -812,10 +793,8 @@ static void sendPowerToSpringBoard(float level) {
     globalSiriState = state;
 }
 
-- (void)transitionToState:(NSInteger)state animated:(BOOL)animated {
-    %orig;
-    globalSiriState = state;
-}
+
+
 
 - (void)didMoveToWindow {
     %orig;
@@ -892,87 +871,7 @@ static void sendPowerToSpringBoard(float level) {
 
 %end
 
-%hook SiriUIFlamesView
-
-- (void)setState:(NSInteger)state {
-    %orig;
-    globalSiriState = state;
-}
-
-- (void)didMoveToWindow {
-    %orig;
-    UIView *viewSelf = (UIView *)self;
-    if (viewSelf.window) {
-        CADisplayLink *link = [CADisplayLink displayLinkWithTarget:self selector:@selector(liquidSiriPollAudio:)];
-        [link addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
-        objc_setAssociatedObject(self, @selector(liquidSiriPollAudio:), link, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    } else {
-        CADisplayLink *link = objc_getAssociatedObject(self, @selector(liquidSiriPollAudio:));
-        [link invalidate];
-    }
-}
-
-%new
-- (void)liquidSiriPollAudio:(CADisplayLink *)link {
-    id delegate = nil;
-    id objSelf = (id)self;
-    @try {
-        if ([objSelf respondsToSelector:@selector(flamesDelegate)]) {
-            delegate = [objSelf valueForKey:@"flamesDelegate"];
-        } else if ([objSelf respondsToSelector:@selector(delegate)]) {
-            delegate = [objSelf valueForKey:@"delegate"];
-        }
-    } @catch (NSException *e) {}
-
-    if (delegate && [delegate respondsToSelector:@selector(audioLevelForFlamesView:)]) {
-        float level = ((float (*)(id, SEL, id))objc_msgSend)(delegate, @selector(audioLevelForFlamesView:), self);
-        
-        @try {
-            BOOL speaking = NO;
-            
-            // Check global state
-            if (globalSiriState == 3) {
-                speaking = YES;
-            }
-            
-            // Check AVAudioSession mode (Siri uses VoicePrompt when speaking)
-            @try {
-                id audioSession = [NSClassFromString(@"AVAudioSession") sharedInstance];
-                if (audioSession) {
-                    NSString *audioMode = [audioSession valueForKey:@"mode"];
-                    if ([audioMode isEqualToString:@"VoicePrompt"]) {
-                        speaking = YES;
-                    }
-                }
-            } @catch (NSException *e) {}
-            
-            // Check delegate
-            if ([delegate respondsToSelector:@selector(isSpeaking)]) {
-                if ([[delegate valueForKey:@"isSpeaking"] boolValue]) speaking = YES;
-            }
-            
-            // Check inner flamesView
-            id checkView = objSelf;
-            if ([objSelf respondsToSelector:@selector(flamesView)]) {
-                checkView = [objSelf valueForKey:@"flamesView"];
-            }
-            if ([checkView respondsToSelector:@selector(state)]) {
-                NSInteger state = [[checkView valueForKey:@"state"] integerValue];
-                if (state == 3) {
-                    speaking = YES;
-                }
-            }
-            
-            if (speaking) {
-                level = 0.0;
-            }
-        } @catch (NSException *e) {}
-        
-        sendPowerToSpringBoard(level);
-    }
-}
-
-%end
+// 已移除 iOS 15.8.8 不存在的钩子类: SiriUIFlamesView
 
 %hook SiriUIBackgroundBlurViewController
 
@@ -986,213 +885,12 @@ static void sendPowerToSpringBoard(float level) {
 
 
 
-%hook SiriSharedUICompactConversationView
-%property (nonatomic, strong) LGLiveBackdropView *lgLiveBackdrop;
-%property (nonatomic, strong) LiquidGlassView *lgGlassPlatter;
-%property (nonatomic, strong) CAGradientLayer *lgDarkGradientLayer;
-%property (nonatomic, strong) UIView *lgTransitionGlowView;
-%property (nonatomic, strong) UIView *lgBottomGlowView;
-
-- (void)willMoveToWindow:(UIWindow *)newWindow {
-    %orig;
-    if (newWindow == nil) {
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFSTR("com.yourcompany.liquidsiri.responseDisappeared"), NULL, NULL, YES);
-    }
-}
-
-- (void)layoutSubviews {
-    %orig;
-    
-    // Translate root view hierarchy to top of screen (y = 35.0) replacing the Siri orb location
-    UIView *cardContainer = self;
-    while (cardContainer.superview && ![cardContainer.superview isKindOfClass:[UIWindow class]]) {
-        cardContainer = cardContainer.superview;
-    }
-    if (cardContainer && cardContainer.window) {
-        CGRect windowFrame = [cardContainer convertRect:cardContainer.bounds toView:nil];
-        if (windowFrame.origin.y > 60.0) {
-            CGFloat offsetY = 35.0 - windowFrame.origin.y;
-            cardContainer.transform = CGAffineTransformMakeTranslation(0, offsetY);
-        }
-    }
-    
-    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFSTR("com.yourcompany.liquidsiri.responseAppeared"), NULL, NULL, YES);
-    
-    self.backgroundColor = [UIColor clearColor];
-    
-    // Hide Apple's grey MTMaterialView / PLPlatterView background specifically inside this response card
-    for (UIView *sub in self.subviews) {
-        if (sub == self.lgLiveBackdrop || sub == self.lgGlassPlatter) continue;
-        
-        NSString *clsName = NSStringFromClass([sub class]);
-        if ([sub isKindOfClass:NSClassFromString(@"MTMaterialView")] ||
-            [sub isKindOfClass:[UIVisualEffectView class]] ||
-            [clsName containsString:@"Material"] ||
-            [clsName containsString:@"Backdrop"]) {
-            sub.alpha = 0.0;
-            sub.hidden = YES;
-        }
-        
-        if ([sub isKindOfClass:NSClassFromString(@"PLPlatterView")]) {
-            sub.backgroundColor = [UIColor clearColor];
-            for (UIView *child in sub.subviews) {
-                if (child == self.lgLiveBackdrop || child == self.lgGlassPlatter) continue;
-                NSString *childCls = NSStringFromClass([child class]);
-                if ([child isKindOfClass:NSClassFromString(@"MTMaterialView")] ||
-                    [child isKindOfClass:[UIVisualEffectView class]] ||
-                    [childCls containsString:@"Material"] ||
-                    [childCls containsString:@"Backdrop"]) {
-                    child.alpha = 0.0;
-                    child.hidden = YES;
-                }
-            }
-        }
-    }
-    
-    CGFloat cornerRad = 24.0;
-    
-    // 1. Attach Winaviation's new LGLiveBackdropView (with live refraction & specular highlights)
-    if (!self.lgLiveBackdrop) {
-        self.lgLiveBackdrop = [[LGLiveBackdropView alloc] initWithFrame:self.bounds
-                                                             groupName:@"dylv.liquidglass.siriresponse"
-                                                            filterType:@"dylv.liquidglass.banner"];
-        self.lgLiveBackdrop.layer.cornerRadius = cornerRad;
-        self.lgLiveBackdrop.layer.cornerCurve = kCACornerCurveContinuous;
-        self.lgLiveBackdrop.layer.masksToBounds = YES;
-        self.lgLiveBackdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        [self insertSubview:self.lgLiveBackdrop atIndex:0];
-    }
-    
-    // 2. Attach LiquidGlassView for deep optical bending and bezel reflections
-    if (!self.lgGlassPlatter) {
-        self.lgGlassPlatter = [[LiquidGlassView alloc] initWithFrame:self.bounds wallpaper:nil wallpaperOrigin:CGPointZero];
-        self.lgGlassPlatter.updateGroup = 255;
-        self.lgGlassPlatter.refractionScale = 1.60;
-        self.lgGlassPlatter.refractiveIndex = 1.25;
-        self.lgGlassPlatter.specularOpacity = 1.0;
-        self.lgGlassPlatter.bezelWidth = 24.0;
-        self.lgGlassPlatter.glassThickness = 120.0;
-        self.lgGlassPlatter.cornerRadius = cornerRad;
-        self.lgGlassPlatter.blur = 0.0;
-        self.lgGlassPlatter.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        
-        // Deep jet black top glass with ultra-smooth organic glass transition into the crystal liquid glass bottom half
-        self.lgDarkGradientLayer = [CAGradientLayer layer];
-        self.lgDarkGradientLayer.colors = @[
-            (id)[UIColor colorWithWhite:0.0 alpha:0.96].CGColor,
-            (id)[UIColor colorWithWhite:0.0 alpha:0.95].CGColor,
-            (id)[UIColor colorWithWhite:0.0 alpha:0.88].CGColor,
-            (id)[UIColor colorWithWhite:0.0 alpha:0.72].CGColor,
-            (id)[UIColor colorWithWhite:0.0 alpha:0.48].CGColor,
-            (id)[UIColor colorWithWhite:0.0 alpha:0.24].CGColor,
-            (id)[UIColor colorWithWhite:0.0 alpha:0.08].CGColor,
-            (id)[UIColor colorWithWhite:0.0 alpha:0.00].CGColor
-        ];
-        self.lgDarkGradientLayer.locations = @[
-            @(0.00),
-            @(0.18),
-            @(0.28),
-            @(0.36),
-            @(0.44),
-            @(0.50),
-            @(0.56),
-            @(0.62)
-        ];
-        self.lgDarkGradientLayer.startPoint = CGPointMake(0.5, 0.0);
-        self.lgDarkGradientLayer.endPoint = CGPointMake(0.5, 1.0);
-        self.lgDarkGradientLayer.cornerRadius = cornerRad;
-        [self.lgGlassPlatter.layer addSublayer:self.lgDarkGradientLayer];
-        
-        // Soft, delicate glowing seam highlight at the equator
-        self.lgTransitionGlowView = [[UIView alloc] initWithFrame:CGRectZero];
-        self.lgTransitionGlowView.backgroundColor = [UIColor clearColor];
-        self.lgTransitionGlowView.layer.shadowColor = [UIColor whiteColor].CGColor;
-        self.lgTransitionGlowView.layer.shadowOffset = CGSizeZero;
-        self.lgTransitionGlowView.layer.shadowOpacity = 0.18;
-        self.lgTransitionGlowView.layer.shadowRadius = 8.0;
-        [self.lgGlassPlatter addSubview:self.lgTransitionGlowView];
-        
-        // Bottom white glass rim reflection (matches the bottom glass rim of the Siri orb)
-        self.lgBottomGlowView = [[UIView alloc] initWithFrame:CGRectZero];
-        self.lgBottomGlowView.backgroundColor = [UIColor clearColor];
-        self.lgBottomGlowView.layer.shadowColor = [UIColor whiteColor].CGColor;
-        self.lgBottomGlowView.layer.shadowOffset = CGSizeZero;
-        self.lgBottomGlowView.layer.shadowOpacity = 0.35;
-        self.lgBottomGlowView.layer.shadowRadius = 6.0;
-        [self.lgGlassPlatter addSubview:self.lgBottomGlowView];
-        
-        self.layer.cornerRadius = cornerRad;
-        self.clipsToBounds = YES;
-        
-        [self insertSubview:self.lgGlassPlatter aboveSubview:self.lgLiveBackdrop];
-    }
-    
-    if (self.lgLiveBackdrop) {
-        self.lgLiveBackdrop.frame = self.bounds;
-        self.lgLiveBackdrop.layer.cornerRadius = cornerRad;
-        [self.lgLiveBackdrop applyFilters];
-    }
-    
-    if (self.lgGlassPlatter) {
-        self.lgGlassPlatter.frame = self.bounds;
-        self.lgGlassPlatter.cornerRadius = cornerRad;
-        
-        if (self.lgDarkGradientLayer) {
-            self.lgDarkGradientLayer.frame = self.bounds;
-            self.lgDarkGradientLayer.cornerRadius = cornerRad;
-        }
-        
-        if (self.lgTransitionGlowView) {
-            CGFloat w = self.bounds.size.width;
-            CGFloat h = self.bounds.size.height;
-            CGFloat transY = h * 0.48; // Seamless subtle transition line right around the midpoint
-            self.lgTransitionGlowView.frame = CGRectMake(w * 0.10, transY, w * 0.80, 2.0);
-            UIBezierPath *transPath = [UIBezierPath bezierPathWithOvalInRect:self.lgTransitionGlowView.bounds];
-            self.lgTransitionGlowView.layer.shadowPath = transPath.CGPath;
-        }
-        
-        if (self.lgBottomGlowView) {
-            CGFloat w = self.bounds.size.width;
-            CGFloat h = self.bounds.size.height;
-            self.lgBottomGlowView.frame = CGRectMake(w * 0.15, h - 7.0, w * 0.70, 5.0);
-            UIBezierPath *glowPath = [UIBezierPath bezierPathWithOvalInRect:self.lgBottomGlowView.bounds];
-            self.lgBottomGlowView.layer.shadowPath = glowPath.CGPath;
-        }
-    }
-}
-%end
+// 已移除 iOS 15.8.8 不存在的钩子类: SiriSharedUICompactConversationView
 
 // Strip opaque backgrounds on child Siri snippet / result platters so the Liquid Glass shows through seamlessly
-%hook SiriUICompactSnippetView
-- (void)layoutSubviews {
-    %orig;
-    self.backgroundColor = [UIColor clearColor];
-    for (UIView *v in self.subviews) {
-        NSString *clsName = NSStringFromClass([v class]);
-        if ([clsName containsString:@"Material"] || [clsName containsString:@"Backdrop"]) {
-            v.alpha = 0.0;
-            v.hidden = YES;
-        }
-    }
-}
-%end
+// 已移除 iOS 15.8.8 不存在的钩子类: SiriUICompactSnippetView
 
-%hook SiriSharedUICompactResultView
-- (void)layoutSubviews {
-    %orig;
-    self.backgroundColor = [UIColor clearColor];
-    for (UIView *v in self.subviews) {
-        NSString *clsName = NSStringFromClass([v class]);
-        if ([clsName containsString:@"Material"] || [clsName containsString:@"Backdrop"]) {
-            v.alpha = 0.0;
-            v.hidden = YES;
-        }
-    }
-}
-%end
-
-
-
+// 已移除 iOS 15.8.8 不存在的钩子类: SiriSharedUICompactResultView
 
 %ctor {
     NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.yourcompany.liquidsiri.prefs.plist"];

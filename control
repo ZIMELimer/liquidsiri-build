@@ -1,7 +1,7 @@
 Package: com.yourcompany.liquidsiri
 Name: LiquidSiri
 Depends: mobilesubstrate, preferenceloader
-Version: 1.2.0
+Version: 1.3.0
 Architecture: iphoneos-arm64
 Description: Make your Siri look smart with Liquid Glass! Compatible with iOS 14.0 - 16.x.
 Maintainer: Thijs mussig

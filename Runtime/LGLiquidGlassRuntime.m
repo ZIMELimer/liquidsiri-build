@@ -277,6 +277,7 @@ static void LGSpecularMotionConfigure(void) {
 
 __attribute__((constructor))
 static void LGSpecularMotionInit(void) {
+    return; // 安全起见：禁止 SpringBoard 启动时自动开启 CoreLocation/CMMotion
     if (!LGIsSpringBoardProcess() && !LGIsPreferencesProcess()) return;
     LGDebugLog(@"[SpecularMotion] init — process eligible, scheduling configure on main queue");
     dispatch_async(dispatch_get_main_queue(), ^{
