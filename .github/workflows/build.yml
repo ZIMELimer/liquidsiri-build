@@ -7,37 +7,24 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: 选择 Xcode 15.x 工具链与同款 SDK
+      - name: 安装 Theos 与 ldid（使用机器自带最新 SDK + 同版本编译器）
         run: |
           brew install ldid
-          for X in /Applications/Xcode_15.4.app /Applications/Xcode_15.3.app /Applications/Xcode_15.2.app; do
-            if [ -d "$X/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs" ]; then
-              DEV="$X/Contents/Developer"
-              break
-            fi
-          done
-          echo "Using DEV=$DEV"
-          sudo xcode-select -s "$DEV"
           swiftc --version
+          xcodebuild -version
+          ls /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/ || true
           git clone --depth 1 https://github.com/theos/theos.git "$HOME/theos"
           cd "$HOME/theos" && git submodule update --init --recursive
-          SDKPATH=$(ls -d "$DEV"/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS*.sdk | sort -V | tail -1)
-          SDKNAME=$(basename "$SDKPATH")
-          SDKVER=$(echo "$SDKNAME" | sed 's/iPhoneOS//; s/\.sdk//')
-          cp -R "$SDKPATH" "$HOME/theos/sdks/$SDKNAME"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
-          echo "SDKVER=$SDKVER" >> "$GITHUB_ENV"
-          ls "$HOME/theos/sdks"
       - name: 编译 rootless arm64 包
         run: |
           set -o pipefail
-          sed -i '' "s/^TARGET := .*/TARGET := iphone:clang:${SDKVER}:15.0/; s/^ARCHS = .*/ARCHS = arm64/" Makefile
-          sed -i '' "s/^TARGET := .*/TARGET := iphone:clang:${SDKVER}:15.0/; s/^ARCHS = .*/ARCHS = arm64/" liquidsiriprefs/Makefile
-          grep -E "^TARGET|^ARCHS" Makefile liquidsiriprefs/Makefile
+          sed -i '' "s/^TARGET := .*/TARGET := iphone:clang:latest:15.0/; s/^ARCHS = .*/ARCHS = arm64/" Makefile
+          sed -i '' "s/^TARGET := .*/TARGET := iphone:clang:latest:15.0/; s/^ARCHS = .*/ARCHS = arm64/" liquidsiriprefs/Makefile
           make clean || true
           make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee build.log
       - name: 收集产物
