@@ -17,7 +17,8 @@ jobs:
           brew install ldid
           git clone --depth 1 https://github.com/theos/theos.git "$HOME/theos"
           cd "$HOME/theos" && git submodule update --init --recursive
-          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          export THEOS="$HOME/theos"
+echo "THEOS=$THEOS" >> "$GITHUB_ENV"
           mkdir -p "$THEOS/sdks"
           curl -fL --retry 3 -o /tmp/sdk.tar.xz "https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz"
           tar -xJf /tmp/sdk.tar.xz -C "$THEOS/sdks"
